@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+services/map-service/node_modules/
+
+# Build & Output directories
+dist/
+.astro/
+graphify-out/
+.freebuff/
+public/mapa/bundle.js
+services/map-service/public/bundle.js
+services/map-service/data/
+
+# Backup & temporary files
+*.bak
+.DS_Store
+*.log
+
