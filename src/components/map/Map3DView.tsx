@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import ForceGraph3D from '3d-force-graph';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import * as d3 from 'd3-force-3d';
 import { useNodeStore } from '../../store/nodeStore';
 import type { GraphNode, GraphData } from '../../types';
 
@@ -71,7 +70,7 @@ function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: num
   return truncated + '…';
 }
 
-function makeCanvas(w: number, h: number, scale = 3) {
+function makeCanvas(w: number, h: number, scale = 2) {
   const canvas = document.createElement('canvas');
   canvas.width = w * scale;
   canvas.height = h * scale;
@@ -288,8 +287,14 @@ function createNodeObject(node: GraphNode, isSelected: boolean, isSearchMatch: b
   return group;
 }
 
-function addStarField(scene: THREE.Scene) {
-  const count = 480;
+function prefersLiteGraphics() {
+  if (typeof window === 'undefined') return false;
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
+  const cores = navigator.hardwareConcurrency || 8;
+  return Boolean(nav.connection?.saveData) || cores <= 4;
+}
+
+function addStarField(scene: THREE.Scene, count: number) {
   const positions = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
     const theta = Math.random() * Math.PI * 2;
@@ -318,17 +323,22 @@ export default function Map3DView() {
   const containerRef = useRef<HTMLDivElement>(null);
   const graphRef = useRef<any>(null);
   const bloomPassRef = useRef<UnrealBloomPass | null>(null);
+  const particlesRef = useRef(true);
 
-  const { getGraphData, setViewMode, selectNode: selectStoreNode, addChild } = useNodeStore();
+  const setViewMode = useNodeStore(s => s.setViewMode);
+  const selectStoreNode = useNodeStore(s => s.selectNode);
+  const addChild = useNodeStore(s => s.addChild);
+  const graphData = useNodeStore(s => s.getGraphData());
 
   const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [autoRotate, setAutoRotate] = useState(true);
   const [bloomEnabled, setBloomEnabled] = useState(true);
   const [particlesEnabled, setParticlesEnabled] = useState(true);
-  const [layoutMode, setLayoutMode] = useState<'force' | 'radial' | 'dag'>('force');
+  const [layoutMode, setLayoutMode] = useState<'force' | 'radial' | 'dag' | 'spiral' | 'pyramid'>('force');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [addChildTitle, setAddChildTitle] = useState('');
+  particlesRef.current = particlesEnabled;
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -338,27 +348,49 @@ export default function Map3DView() {
   useEffect(() => {
     if (!containerRef.current) return;
 
-    const data = getGraphData();
+    const lite = prefersLiteGraphics();
+    if (lite) {
+      setBloomEnabled(false);
+      setParticlesEnabled(false);
+      particlesRef.current = false;
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setAutoRotate(false);
+
+    const data = useNodeStore.getState().getGraphData();
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, lite ? 1 : 1.5);
 
     const instance = (ForceGraph3D as any)({
-      rendererConfig: { antialias: true, alpha: true, preserveDrawingBuffer: true }
+      rendererConfig: {
+        antialias: false,
+        alpha: false,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: false,
+      },
     })(containerRef.current)
+      .graphData(data)
       .width(containerRef.current.clientWidth)
       .height(containerRef.current.clientHeight)
       .backgroundColor('#070b16')
       .nodeId('id')
-      .d3VelocityDecay(0.32)
+      .d3AlphaDecay(0.06)
+      .d3VelocityDecay(0.4)
       .nodeThreeObject((node: GraphNode) => {
-        const isSelected = selectedNode?.id === node.id;
-        const isMatch = searchQuery ? node.name.toLowerCase().includes(searchQuery) : false;
-        return createNodeObject(node, isSelected, isMatch);
+        try {
+          return createNodeObject(node, false, false);
+        } catch (err) {
+          console.warn('Node render fallback:', err);
+          return new THREE.Mesh(
+            new THREE.SphereGeometry(6),
+            new THREE.MeshBasicMaterial({ color: node.color || '#3b82f6' })
+          );
+        }
       })
       .nodeLabel(() => '')
       .linkWidth((l: any) => (l.type === 'wikilink' ? 1.4 : 1.8))
       .linkColor((l: any) => (l.type === 'wikilink' ? '#f59e0b' : l.color || '#475569'))
       .linkOpacity((l: any) => (l.type === 'wikilink' ? 0.85 : 0.35))
       .linkCurvature((l: any) => (l.type === 'wikilink' ? 0.35 : 0.1))
-      .linkDirectionalParticles((l: any) => (particlesEnabled && l.type === 'wikilink' ? 2 : 0))
+      .linkDirectionalParticles((l: any) => (particlesRef.current && l.type === 'wikilink' ? 2 : 0))
       .linkDirectionalParticleWidth(1.5)
       .linkDirectionalParticleSpeed(0.012)
       .linkDirectionalParticleColor('#fde68a')
@@ -366,91 +398,249 @@ export default function Map3DView() {
         if (!node) return;
         setSelectedNode(node);
         selectStoreNode(node.id);
-        
+
         const dist = node.depth === 0 ? 110 : node.depth === 1 ? 85 : 65;
         const targetPos = { x: (node as any).x || 0, y: (node as any).y || 0, z: (node as any).z || 0 };
         const cameraPos = { x: (node as any).x || 0, y: ((node as any).y || 0) - 15, z: ((node as any).z || 0) + dist };
         instance.cameraPosition(cameraPos, targetPos, 850);
       });
 
-    // Configurar fuerzas
-    instance.d3Force('collide', d3.forceCollide((node: any) => {
-      return node.depth === 0 ? 36 : node.depth === 1 ? 28 : node.depth === 2 ? 22 : 18;
-    }).iterations(3));
-
-    instance.d3Force('charge', d3.forceManyBody().strength((node: any) => {
-      return node.depth === 0 ? -280 : node.depth === 1 ? -140 : -70;
-    }).distanceMax(550));
-
-    instance.d3Force('link', d3.forceLink().id((d: any) => d.id).distance((link: any) => {
-      return link.type === 'wikilink' ? 140 : 65;
-    }).strength((link: any) => {
-      return link.type === 'wikilink' ? 0.15 : 0.95;
-    }));
-
-    // Entorno 3D y Bloom
-    instance.scene().fog = new THREE.FogExp2(0x070b16, 0.0012);
-    addStarField(instance.scene());
-
-    const bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(instance.width(), instance.height()),
-      0.45, 0.45, 0.50
-    );
-    instance.postProcessingComposer().addPass(bloomPass);
-    bloomPassRef.current = bloomPass;
-
-    instance.cameraPosition({ x: 0, y: -110, z: 270 }, { x: 0, y: 0, z: 0 }, 0);
-    if (instance.controls()) {
-      instance.controls().autoRotate = autoRotate;
-      instance.controls().autoRotateSpeed = 0.35;
-    }
-
-    instance.graphData(data);
     graphRef.current = instance;
 
-    setTimeout(() => instance.zoomToFit(700, 55), 600);
+    try {
+      instance.renderer().setPixelRatio(pixelRatio);
+      const linkForce = instance.d3Force('link');
+      linkForce?.distance?.((link: any) => (link.type === 'wikilink' ? 140 : 70));
+      linkForce?.strength?.((link: any) => (link.type === 'wikilink' ? 0.12 : 0.85));
+      const chargeForce = instance.d3Force('charge');
+      chargeForce?.strength?.((node: any) => (node.depth === 0 ? -260 : node.depth === 1 ? -130 : -60));
+      chargeForce?.distanceMax?.(480);
+
+      instance.scene().fog = new THREE.FogExp2(0x070b16, 0.0012);
+      addStarField(instance.scene(), lite ? 120 : 240);
+
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(Math.floor(instance.width() / 2), Math.floor(instance.height() / 2)),
+        0.32, 0.4, 0.65
+      );
+      bloomPass.enabled = !lite;
+      instance.postProcessingComposer().addPass(bloomPass);
+      bloomPassRef.current = bloomPass;
+
+      instance.cameraPosition({ x: 0, y: -110, z: 270 }, { x: 0, y: 0, z: 0 }, 0);
+      if (instance.controls()) {
+        instance.controls().autoRotate = !lite && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        instance.controls().autoRotateSpeed = 0.35;
+      }
+    } catch (err) {
+      console.warn('Scene setup warning:', err);
+    }
+
+    setTimeout(() => {
+      if (graphRef.current && graphRef.current.zoomToFit) {
+        graphRef.current.zoomToFit(700, 55);
+      }
+    }, 600);
 
     // Redimensionado
     const handleResize = () => {
-      if (containerRef.current && instance) {
+      if (containerRef.current && graphRef.current) {
         const w = containerRef.current.clientWidth;
         const h = containerRef.current.clientHeight;
-        instance.width(w).height(h);
-        bloomPass.setSize(w, h);
+        graphRef.current.width(w).height(h);
+        if (bloomPassRef.current) bloomPassRef.current.setSize(Math.floor(w / 2), Math.floor(h / 2));
       }
     };
     window.addEventListener('resize', handleResize);
 
-    // Suscripción al store para actualización en vivo
-    const unsub = useNodeStore.subscribe(() => {
-      if (graphRef.current) {
-        graphRef.current.graphData(useNodeStore.getState().getGraphData());
-      }
+    const onVisibility = () => {
+      if (!graphRef.current) return;
+      if (document.hidden) graphRef.current.pauseAnimation?.();
+      else graphRef.current.resumeAnimation?.();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    let updateTimer: ReturnType<typeof setTimeout> | null = null;
+    const unsub = useNodeStore.subscribe((state, prev) => {
+      if (state.nodes === prev.nodes && state.rootIds === prev.rootIds) return;
+      if (updateTimer) clearTimeout(updateTimer);
+      updateTimer = setTimeout(() => {
+        if (!graphRef.current) return;
+        try {
+          graphRef.current.graphData(state.getGraphData());
+          graphRef.current.d3ReheatSimulation?.();
+        } catch (err) {
+          console.warn('Graph update warning:', err);
+        }
+      }, 80);
     });
 
     return () => {
       window.removeEventListener('resize', handleResize);
+      document.removeEventListener('visibilitychange', onVisibility);
       unsub();
+      if (updateTimer) clearTimeout(updateTimer);
+      if (instance) {
+        try {
+          if (typeof instance.pauseAnimation === 'function') instance.pauseAnimation();
+          if (typeof instance._destructor === 'function') instance._destructor();
+        } catch {}
+      }
+      graphRef.current = null;
       if (containerRef.current) containerRef.current.innerHTML = '';
     };
   }, []);
 
-  // Cambios de modo de físicas D3 en vivo (Seguro, sin invalidar el motor)
+  // Cambios de modo de físicas D3 en vivo con posicionamiento geométrico seguro (sin fallos por ciclos de wikilinks)
   useEffect(() => {
     if (!graphRef.current) return;
+
+    const currentData = graphRef.current.graphData();
+    if (!currentData || !currentData.nodes) return;
+    const nodes = currentData.nodes;
+
+    // 1. Desbloquear posiciones fijas previas para permitir la recálculo
+    nodes.forEach((n: any) => {
+      delete n.fx;
+      delete n.fy;
+      delete n.fz;
+    });
+
     if (layoutMode === 'radial') {
-      graphRef.current.d3Force('radial', d3.forceRadial((d: any) => (d.depth || 0) * 85, 0, 0, 0).strength(0.8));
-      graphRef.current.d3Force('depthY', null);
+      // 🎯 MODO 3D CONCÉNTRICO (Esferas radiales 3D perfectas por profundidad con distribución de Fibonacci)
+      const depthGroups: Record<number, any[]> = {};
+      nodes.forEach((n: any) => {
+        const d = n.depth || 0;
+        if (!depthGroups[d]) depthGroups[d] = [];
+        depthGroups[d].push(n);
+      });
+
+      Object.entries(depthGroups).forEach(([depthStr, group]) => {
+        const d = parseInt(depthStr, 10);
+        if (d === 0) {
+          group.forEach((n: any) => {
+            n.fx = 0; n.fy = 0; n.fz = 0;
+          });
+        } else {
+          const radius = 110 + (d - 1) * 95;
+          const count = group.length;
+          const goldenRatio = (1 + Math.sqrt(5)) / 2;
+
+          group.forEach((n: any, i: number) => {
+            const theta = (2 * Math.PI * i) / goldenRatio;
+            const phi = Math.acos(1 - (2 * (i + 0.5)) / count);
+            n.fx = radius * Math.sin(phi) * Math.cos(theta);
+            n.fy = radius * Math.sin(phi) * Math.sin(theta);
+            n.fz = radius * Math.cos(phi);
+          });
+        }
+      });
+
     } else if (layoutMode === 'dag') {
-      graphRef.current.d3Force('radial', null);
-      graphRef.current.d3Force('depthY', d3.forceY((d: any) => (d.depth || 0) * -70).strength(0.65));
+      // 🌳 MODO 3D JERÁRQUICO (Niveles planos horizontales en cascada vertical Eje Y)
+      const depthGroups: Record<number, any[]> = {};
+      nodes.forEach((n: any) => {
+        const d = n.depth || 0;
+        if (!depthGroups[d]) depthGroups[d] = [];
+        depthGroups[d].push(n);
+      });
+
+      Object.entries(depthGroups).forEach(([depthStr, group]) => {
+        const d = parseInt(depthStr, 10);
+        const yLevel = 140 - d * 90; // Nivel vertical descendente
+        const count = group.length;
+        const radius = Math.max(35, count * 32);
+
+        group.forEach((n: any, i: number) => {
+          const angle = (2 * Math.PI * i) / count;
+          n.fx = radius * Math.cos(angle);
+          n.fy = yLevel;
+          n.fz = radius * Math.sin(angle);
+        });
+      });
+
+    } else if ((layoutMode as string) === 'spiral') {
+      // 🔮 MODO 3D HÉLICE (Espiral helicoidal tridimensional)
+      nodes.forEach((n: any, idx: number) => {
+        const angle = idx * 0.55;
+        const radius = 95 + (n.depth || 0) * 35;
+        n.fx = radius * Math.cos(angle);
+        n.fz = radius * Math.sin(angle);
+        n.fy = 120 - (n.depth || 0) * 65 - idx * 10;
+      });
+
+    } else if ((layoutMode as string) === 'pyramid') {
+      // 🔺 MODO PIRÁMIDE CUADRADA (Cuadrado con caras triangulares)
+      const depthGroups: Record<number, any[]> = {};
+      nodes.forEach((n: any) => {
+        const d = n.depth || 0;
+        if (!depthGroups[d]) depthGroups[d] = [];
+        depthGroups[d].push(n);
+      });
+
+      Object.entries(depthGroups).forEach(([depthStr, group]) => {
+        const d = parseInt(depthStr, 10);
+        const yLevel = 150 - d * 80;
+        const S = d * 55; // Mitad del lado del cuadrado en este nivel
+        const count = group.length;
+
+        if (d === 0 || count === 1) {
+          group.forEach((n: any) => {
+            n.fx = 0; n.fy = yLevel; n.fz = 0;
+          });
+        } else {
+          group.forEach((n: any, i: number) => {
+            const t = i / count;
+            let x = 0, z = 0;
+            if (t < 0.25) {
+              const p = t / 0.25; // 0 a 1
+              x = -S + p * (2 * S);
+              z = -S;
+            } else if (t < 0.5) {
+              const p = (t - 0.25) / 0.25;
+              x = S;
+              z = -S + p * (2 * S);
+            } else if (t < 0.75) {
+              const p = (t - 0.5) / 0.25;
+              x = S - p * (2 * S);
+              z = S;
+            } else {
+              const p = (t - 0.75) / 0.25;
+              x = -S;
+              z = S - p * (2 * S);
+            }
+            n.fx = x;
+            n.fy = yLevel;
+            n.fz = z;
+          });
+        }
+      });
+
     } else {
-      graphRef.current.d3Force('radial', null);
-      graphRef.current.d3Force('depthY', null);
+      nodes.forEach((n: any) => {
+        delete n.fx;
+        delete n.fy;
+        delete n.fz;
+      });
     }
-    if (typeof graphRef.current.d3AlphaTarget === 'function') {
-      graphRef.current.d3AlphaTarget(0.3);
-    }
+
+    nodes.forEach((n: any) => {
+      if (typeof n.fx === 'number') {
+        n.x = n.fx;
+        n.y = n.fy;
+        n.z = n.fz;
+      }
+    });
+    graphRef.current.d3ReheatSimulation?.();
+
+    // Re-centrar la cámara a la nueva estructura
+    const timer = setTimeout(() => {
+      if (graphRef.current && graphRef.current.zoomToFit) {
+        graphRef.current.zoomToFit(750, 55);
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
   }, [layoutMode]);
 
   useEffect(() => {
@@ -464,6 +654,21 @@ export default function Map3DView() {
       bloomPassRef.current.enabled = bloomEnabled;
     }
   }, [bloomEnabled]);
+
+  useEffect(() => {
+    const graph = graphRef.current;
+    if (!graph) return;
+    const q = searchQuery.trim().toLowerCase();
+    graph.scene().traverse((obj: THREE.Object3D) => {
+      const data = obj.userData?.nodeData as GraphNode | undefined;
+      if (!data) return;
+      const match = !q || data.name.toLowerCase().includes(q);
+      obj.traverse((child: THREE.Object3D) => {
+        const material = (child as THREE.Sprite).material;
+        if (material && 'opacity' in material) material.opacity = match ? 1 : 0.15;
+      });
+    });
+  }, [searchQuery]);
 
   const handleAddChildSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -485,19 +690,21 @@ export default function Map3DView() {
   };
 
   const handleCapturePng = () => {
-    if (!containerRef.current) return;
-    const canvas = containerRef.current.querySelector('canvas');
-    if (!canvas) return;
+    const graph = graphRef.current;
+    if (!graph) return;
+    const composer = graph.postProcessingComposer?.();
+    if (composer?.render) composer.render();
+    else graph.renderer().render(graph.scene(), graph.camera());
     const link = document.createElement('a');
     link.download = 'nodos-grafo-3d.png';
-    link.href = canvas.toDataURL('image/png');
+    link.href = graph.renderer().domElement.toDataURL('image/png');
     link.click();
   };
 
-  const currentGraph = getGraphData();
+  const currentGraph = graphData;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: '#070b16', color: '#e6ebf5', fontFamily: 'Inter, sans-serif', position: 'relative', overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: '#070b16', color: '#e6ebf5', fontFamily: 'var(--font-sans)', position: 'relative', overflow: 'hidden' }}>
       {/* Topbar superior */}
       <header style={{ height: 50, background: 'rgba(7, 11, 22, 0.92)', backdropFilter: 'blur(14px)', borderBottom: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', alignItems: 'center', gap: 12, padding: '0 14px', zIndex: 10 }}>
         <button
@@ -527,7 +734,7 @@ export default function Map3DView() {
           )}
         </div>
 
-        <div style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 11, color: '#7c88a8', flex: 1 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: '#7c88a8', flex: 1 }}>
           {selectedNode ? `seleccionado: ${selectedNode.name}` : `total: ${currentGraph.nodes.length} nodos`}
         </div>
 
@@ -535,11 +742,13 @@ export default function Map3DView() {
           <select
             value={layoutMode}
             onChange={(e) => setLayoutMode(e.target.value as any)}
-            style={{ background: 'rgba(26, 34, 64, 0.85)', border: '1px solid rgba(255, 255, 255, 0.16)', color: '#c6cfe4', borderRadius: 6, padding: '5px 8px', fontSize: 11.5, fontFamily: 'IBM Plex Mono, monospace', cursor: 'pointer', outline: 'none' }}
+            style={{ background: 'rgba(26, 34, 64, 0.85)', border: '1px solid rgba(255, 255, 255, 0.16)', color: '#c6cfe4', borderRadius: 6, padding: '5px 8px', fontSize: 11.5, fontFamily: 'var(--font-mono)', cursor: 'pointer', outline: 'none' }}
           >
             <option value="force">🌐 3D Orgánico</option>
-            <option value="radial">🎯 3D Concentrico</option>
+            <option value="radial">🎯 3D Concéntrico</option>
             <option value="dag">🌳 3D Jerárquico</option>
+            <option value="spiral">🔮 3D Hélice</option>
+            <option value="pyramid">🔺 3D Pirámide</option>
           </select>
 
           <button onClick={() => setBloomEnabled(!bloomEnabled)} style={{ background: bloomEnabled ? 'rgba(63, 148, 132, 0.25)' : 'rgba(26, 34, 64, 0.7)', border: '1px solid rgba(255, 255, 255, 0.16)', color: '#c6cfe4', borderRadius: 6, padding: '5px 10px', fontSize: 11.5, cursor: 'pointer' }}>
@@ -563,7 +772,7 @@ export default function Map3DView() {
       {/* Sub-header de Leyenda */}
       <div style={{
         display: 'flex', gap: 16, padding: '6px 16px', fontSize: 11,
-        fontFamily: 'IBM Plex Mono, monospace', color: '#7c88a8',
+        fontFamily: 'var(--font-mono)', color: '#7c88a8',
         background: 'rgba(7, 11, 22, 0.65)', backdropFilter: 'blur(8px)',
         borderBottom: '1px solid rgba(255, 255, 255, 0.08)', alignItems: 'center', flexWrap: 'wrap', zIndex: 5
       }}>
@@ -602,7 +811,7 @@ export default function Map3DView() {
               </span>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                 <h3 style={{ fontSize: 16, fontWeight: 600, color: '#fff', margin: 0, lineHeight: 1.3 }}>{selectedNode.name}</h3>
-                <span style={{ fontSize: 10, fontFamily: 'IBM Plex Mono, monospace', color: '#3f9484', background: 'rgba(63, 148, 132, 0.18)', padding: '2px 7px', borderRadius: 4, width: 'fit-content', border: '1px solid rgba(63, 148, 132, 0.3)' }}>
+                <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: '#3f9484', background: 'rgba(63, 148, 132, 0.18)', padding: '2px 7px', borderRadius: 4, width: 'fit-content', border: '1px solid rgba(63, 148, 132, 0.3)' }}>
                   {selectedNode.depth === 0 ? 'Raíz' : `Nivel ${selectedNode.depth}`}
                 </span>
               </div>
@@ -611,7 +820,7 @@ export default function Map3DView() {
           </div>
 
           {/* Ruta interactiva */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, fontFamily: 'IBM Plex Mono, monospace', fontSize: 11, color: '#94a3b8', background: 'rgba(7, 11, 22, 0.6)', padding: '6px 10px', borderRadius: 6, border: '1px solid rgba(255, 255, 255, 0.06)' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, fontFamily: 'var(--font-mono)', fontSize: 11, color: '#94a3b8', background: 'rgba(7, 11, 22, 0.6)', padding: '6px 10px', borderRadius: 6, border: '1px solid rgba(255, 255, 255, 0.06)' }}>
             {(selectedNode.breadcrumb || selectedNode.name).split(' › ').map((part, idx, arr) => (
               <React.Fragment key={idx}>
                 {idx > 0 && <span> › </span>}
@@ -633,7 +842,7 @@ export default function Map3DView() {
           </div>
 
           {/* Sub-nodos (Hijos) */}
-          <div style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 10.5, color: '#7c88a8', textTransform: 'uppercase', letterSpacing: 0.5 }}>Sub-nodos (Hijos)</div>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5, color: '#7c88a8', textTransform: 'uppercase', letterSpacing: 0.5 }}>Sub-nodos (Hijos)</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, maxHeight: 90, overflowY: 'auto' }}>
             {currentGraph.links.filter(l => l.type === 'hierarchy' && l.source === selectedNode.id).map(l => {
               const childNode = currentGraph.nodes.find(n => n.id === l.target);
@@ -651,7 +860,7 @@ export default function Map3DView() {
           </div>
 
           {/* Wikilinks */}
-          <div style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 10.5, color: '#7c88a8', textTransform: 'uppercase', letterSpacing: 0.5 }}>Wikilinks [[ ]]</div>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5, color: '#7c88a8', textTransform: 'uppercase', letterSpacing: 0.5 }}>Wikilinks [[ ]]</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, maxHeight: 90, overflowY: 'auto' }}>
             {(selectedNode.wikilinks || []).map(wTitle => {
               const targetNode = currentGraph.nodes.find(n => n.name.trim().toLowerCase() === wTitle.trim().toLowerCase());
@@ -701,7 +910,7 @@ export default function Map3DView() {
 
       {/* Toast Notification */}
       {toastMsg && (
-        <div style={{ position: 'fixed', bottom: 20, left: '50%', transform: 'translateX(-50%)', background: 'rgba(13, 19, 38, 0.95)', border: '1px solid #3f9484', color: '#fff', padding: '8px 18px', borderRadius: 8, fontSize: 12, fontFamily: 'IBM Plex Mono, monospace', zIndex: 10000 }}>
+        <div style={{ position: 'fixed', bottom: 20, left: '50%', transform: 'translateX(-50%)', background: 'rgba(13, 19, 38, 0.95)', border: '1px solid #3f9484', color: '#fff', padding: '8px 18px', borderRadius: 8, fontSize: 12, fontFamily: 'var(--font-mono)', zIndex: 10000 }}>
           {toastMsg}
         </div>
       )}

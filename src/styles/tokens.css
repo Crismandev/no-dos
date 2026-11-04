@@ -1,0 +1,140 @@
+/* ==========================================================================
+   Nodos — Design tokens
+   Capa 1: primitivos · Capa 2: semánticos (por tema) · Capa 3: componentes
+   ========================================================================== */
+
+:root {
+  /* ---- Primitivos ---- */
+  --teal-300: #6cc4b2;
+  --teal-400: #3f9484;
+  --teal-500: #2b6e63;
+  --teal-600: #225a51;
+  --gold-300: #f0c674;
+  --gold-400: #d9a441;
+  --red-400: #e0705c;
+  --red-500: #c1503b;
+  --green-400: #4cb782;
+
+  --ink-950: #0b0c10;
+  --ink-900: #111318;
+  --ink-850: #16181e;
+  --ink-800: #1c1f26;
+  --ink-700: #262a33;
+  --ink-600: #31353f;
+  --ink-400: #6b7080;
+  --ink-300: #8b8f9c;
+  --ink-200: #c5c9d3;
+  --ink-100: #e6e8ee;
+
+  --paper-50: #fcfbf8;
+  --paper-100: #f8f6f1;
+  --paper-200: #efebe1;
+  --paper-300: #e2ddd0;
+  --paper-500: #8a8577;
+  --paper-700: #4a4a4f;
+  --paper-900: #1a1b1f;
+
+  /* ---- Tipografía ---- */
+  --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Code', Menlo, Consolas, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+
+  /* ---- Espaciado (4 px) ---- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
+
+  /* ---- Forma ---- */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 999px;
+
+  /* ---- Capas ---- */
+  --z-sidebar: 20;
+  --z-menubar: 30;
+  --z-dropdown: 40;
+  --z-overlay: 100;
+  --z-modal: 1000;
+  --z-toast: 1100;
+
+  /* ---- Movimiento ---- */
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+
+  /* ---- Dimensiones de layout ---- */
+  --menubar-h: 48px;
+  --sidebar-w: 280px;
+  --control-h: 36px;
+  --control-h-sm: 32px;
+
+  /* ---- Cromo (siempre oscuro: menubar + sidebar) ---- */
+  --chrome-bg: var(--ink-900);
+  --chrome-bg-2: var(--ink-850);
+  --chrome-surface: var(--ink-800);
+  --chrome-hover: var(--ink-700);
+  --chrome-border: var(--ink-600);
+  --chrome-text: var(--ink-100);
+  --chrome-text-dim: var(--ink-300);
+
+  --accent: var(--teal-500);
+  --accent-hover: var(--teal-400);
+  --accent-text: #ffffff;
+  --highlight: var(--gold-400);
+  --danger: var(--red-500);
+  --danger-hover: var(--red-400);
+  --success: var(--green-400);
+  --focus-ring: 0 0 0 2px var(--chrome-bg), 0 0 0 4px var(--teal-300);
+}
+
+/* ---- Tema claro (por defecto): editor "papel" ---- */
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+  --surface: var(--paper-100);
+  --surface-2: var(--paper-200);
+  --surface-raised: var(--paper-50);
+  --border: var(--paper-300);
+  --text: var(--paper-900);
+  --text-muted: #5f5b52;
+  --text-subtle: var(--paper-500);
+  --placeholder: #a8a294;
+  --link-bg: rgba(43, 110, 99, 0.1);
+  --link-text: var(--teal-600);
+  --shadow-sm: 0 1px 2px rgba(20, 18, 10, 0.06);
+  --shadow-lg: 0 24px 48px -12px rgba(0, 0, 0, 0.45);
+}
+
+/* ---- Tema oscuro ---- */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --surface: #14161b;
+  --surface-2: var(--ink-800);
+  --surface-raised: var(--ink-850);
+  --border: #2a2e37;
+  --text: #e8e9ed;
+  --text-muted: #a5a9b5;
+  --text-subtle: #7d8290;
+  --placeholder: #5d6270;
+  --link-bg: rgba(108, 196, 178, 0.12);
+  --link-text: var(--teal-300);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 24px 48px -12px rgba(0, 0, 0, 0.7);
+}

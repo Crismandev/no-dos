@@ -1,5 +1,6 @@
 ---
 import { App } from '../islands/App';
+import '../styles/fonts.css';
 import '../styles/global.css';
 ---
 <!DOCTYPE html>
@@ -8,10 +9,32 @@ import '../styles/global.css';
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nodos — documentación enlazada</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <meta name="description" content="Notas enlazadas con wikilinks y un mapa mental 3D. Todo se guarda en este navegador." />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fcfbf8" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111318" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <script is:inline>
+    (function () {
+      try {
+        var t = localStorage.getItem('nodos_theme');
+        if (t !== 'light' && t !== 'dark') {
+          t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    })();
+  </script>
+  <style is:inline>
+    html, body { height: 100%; margin: 0; }
+    body { background: #fcfbf8; color: #1a1b1f; font-family: system-ui, sans-serif; }
+    html[data-theme="dark"] body { background: #111318; color: #e6e8ee; }
+    .boot { height: 100dvh; display: grid; grid-template-rows: 52px 1fr; }
+    .boot-bar { border-bottom: 1px solid rgba(0, 0, 0, 0.08); }
+    html[data-theme="dark"] .boot-bar { border-bottom-color: rgba(255, 255, 255, 0.08); }
+  </style>
 </head>
 <body>
+  <div class="boot" aria-hidden="true"><div class="boot-bar"></div></div>
   <App client:only="react" />
 </body>
 </html>

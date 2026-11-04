@@ -6,197 +6,291 @@ export interface TemplateInfo {
   name: string;
   description: string;
   icon: string;
+  defaultLayout: 'force' | 'radial' | 'dag' | 'spiral';
   getData: () => ExportData;
 }
 
+/** Helper factory reutilizable para construir plantillas */
+function createTemplateBuilder() {
+  const nodes: Record<string, NodeData> = {};
+  const rootIds: string[] = [];
+
+  function addRoot(title: string, content: string, icon?: string, color?: string): string {
+    const id = newId();
+    nodes[id] = { id, title, parentId: null, children: [], content, icon, color };
+    rootIds.push(id);
+    return id;
+  }
+
+  function addChild(parentId: string, title: string, content: string, icon?: string, color?: string): string {
+    const id = newId();
+    nodes[id] = { id, title, parentId, children: [], content, icon, color };
+    if (nodes[parentId]) {
+      nodes[parentId].children.push(id);
+    }
+    return id;
+  }
+
+  return { nodes, rootIds, addRoot, addChild };
+}
+
 /* =========================================================================
-   1. PLANTILLA: ARQUITECTURA DE SOFTWARE Y DEVOPS 💻
+   1. PLANTILLA: ARQUITECTURA DE SOFTWARE Y DEVOPS 💻 (Layout: Jerárquico)
    ========================================================================= */
 export function getSoftwareArchTemplate(): ExportData {
   resetIdCounter(100);
-  const nodes: Record<string, NodeData> = {};
-  const rootIds: string[] = [];
+  const { nodes, rootIds, addRoot, addChild } = createTemplateBuilder();
 
-  const addNode = (title: string, content: string, parentId: string | null = null): string => {
-    const id = newId();
-    nodes[id] = { id, title, parentId, children: [], content };
-    if (parentId && nodes[parentId]) {
-      nodes[parentId].children.push(id);
-    } else {
-      rootIds.push(id);
-    }
-    return id;
-  };
+  const rootArch = addRoot('Arquitectura del Sistema',
+    '<p>Visión general de la infraestructura y microservicios de la plataforma.</p>' +
+    '<p>Ver también [[ADRs (Decisiones)]] y la especificación de la [[API Gateway]].</p>', '⚙️', '#1e40af');
 
-  const rootArch = addNode('Arquitectura del Sistema', 
-    '<p>Visión general de la infraestructura y servicios de la plataforma.</p>'+
-    '<p>Ver también [[ADRs (Decisiones)]] y la especificación de la [[API Gateway]].</p>');
+  const backend = addChild(rootArch, 'Servicios Backend',
+    '<p>Servicios de backend estructurados en microservicios eficientes.</p>' +
+    '<ul><li>[[Autenticación & JWT]]</li><li>[[API Gateway]]</li><li>[[Base de Datos PostgreSQL]]</li></ul>', '🖥️');
 
-  const backend = addNode('Servicios Backend', 
-    '<p>Servicios de backend estructurados en microservicios.</p>'+
-    '<ul><li>[[Autenticación & JWT]]</li><li>[[API Gateway]]</li><li>[[Base de Datos PostgreSQL]]</li></ul>', rootArch);
+  addChild(backend, 'Autenticación & JWT',
+    '<p>Gestión de sesiones basada en tokens JWT con rotación de refresh tokens.</p>' +
+    '<p>Protegido con [[Sanitización de Datos]] y rate-limiting en la [[API Gateway]].</p>', '🔑');
 
-  addNode('Autenticación & JWT', 
-    '<p>Gestión de sesiones basada en tokens JWT con rotación de refresh tokens.</p>'+
-    '<p>Protegido con [[Sanitización de Datos]] y rate-limiting en la [[API Gateway]].</p>', backend);
+  addChild(backend, 'API Gateway',
+    '<p>Punto de entrada único. Maneja routing, balanceo de carga y seguridad.</p>' +
+    '<p>Conectado a [[Servicios Backend]] y monitoreado por [[Monitoreo & Sentry]].</p>', '🌐');
 
-  addNode('API Gateway', 
-    '<p>Punto de entrada único. Maneja routing, balanceo de carga y seguridad.</p>'+
-    '<p>Conectado a [[Servicios Backend]] y monitoreado por [[Monitoreo & Sentry]].</p>', backend);
+  addChild(backend, 'Base de Datos PostgreSQL',
+    '<p>PostgreSQL 16 con réplicas de lectura y ORM Prisma.</p>' +
+    '<p>Diseño justificado en [[ADR-002: Base de datos relacional]].</p>', '🗄️');
 
-  addNode('Base de Datos PostgreSQL', 
-    '<p>PostgreSQL 16 con réplicas de lectura y ORM Prisma.</p>'+
-    '<p>Diseño justificado en [[ADR-002: Base de datos relacional]].</p>', backend);
+  const frontend = addChild(rootArch, 'Frontend & UI',
+    '<p>Interfaces de usuario web y móviles optimizadas.</p>', '💻');
 
-  const frontend = addNode('Frontend & UI', 
-    '<p>Interfaces de usuario web y móviles.</p>', rootArch);
+  addChild(frontend, 'Sistema de Diseño',
+    '<p>Tokens de diseño (colores, sombras, tipografía) y componentes reutilizables.</p>', '🎨');
 
-  addNode('Sistema de Diseño', 
-    '<p>Tokens de diseño (colores, sombras, tipografía) y componentes reutilizables.</p>', frontend);
+  addChild(frontend, 'Estado Global (Zustand)',
+    '<p>Gestión de estado ligero sin boilerplate para sincronización en tiempo real.</p>', '⚡');
 
-  addNode('Estado Global (Zustand)', 
-    '<p>Gestión de estado ligero sin boilerplate para sincronización en tiempo real.</p>', frontend);
+  const adrs = addChild(rootArch, 'ADRs (Decisiones)',
+    '<p>Architecture Decision Records para documentar decisiones técnicas del equipo.</p>', '📋');
 
-  const adrs = addNode('ADRs (Decisiones)', 
-    '<p>Architecture Decision Records para documentar decisiones técnicas del equipo.</p>', rootArch);
+  addChild(adrs, 'ADR-001: Microservicios vs Monolito',
+    '<p>Decisión de iniciar con monolito modular antes de separar en microservicios.</p>', '📑');
 
-  addNode('ADR-001: Microservicios vs Monolito', 
-    '<p>Decisión de iniciar con monolito modular antes de separar en microservicios.</p>', adrs);
+  addChild(adrs, 'ADR-002: Base de datos relacional',
+    '<p>Elección de PostgreSQL sobre MongoDB por integridad de transacciones financieras.</p>', '📑');
 
-  addNode('ADR-002: Base de datos relacional', 
-    '<p>Elección de PostgreSQL sobre MongoDB por integridad de transacciones financieras.</p>', adrs);
+  const devops = addChild(rootArch, 'DevOps & Monitoreo',
+    '<p>Infraestructura como código y pipelines de integración continua.</p>', '🚀');
 
-  const devops = addNode('DevOps & Monitoreo', 
-    '<p>Infraestructura como código y pipelines de integración continua.</p>', rootArch);
+  addChild(devops, 'Pipeline CI/CD',
+    '<p>GitHub Actions para lint, test automatizados y deploy a Kubernetes.</p>', '🔄');
 
-  addNode('Pipeline CI/CD', 
-    '<p>GitHub Actions para lint, test automatizados y deploy a Kubernetes.</p>', devops);
+  addChild(devops, 'Monitoreo & Sentry',
+    '<p>Alertas de errores en tiempo real y métricas de latencia APM.</p>', '👁️');
 
-  addNode('Monitoreo & Sentry', 
-    '<p>Alertas de errores en tiempo real y métricas de latencia APM.</p>', devops);
+  addChild(devops, 'Sanitización de Datos',
+    '<p>Validación estricta de payloads para prevenir [[Seguridad & OWASP]].</p>', '🛡️');
 
-  addNode('Sanitización de Datos', 
-    '<p>Validación estricta de payloads para prevenir [[Seguridad & OWASP]].</p>', devops);
+  addChild(devops, 'Seguridad & OWASP',
+    '<p>Estándar de protección contra XSS, CSRF e inyección SQL en la [[API Gateway]].</p>', '🔒');
 
-  addNode('Seguridad & OWASP', 
-    '<p>Estándar de protección contra XSS, CSRF e inyección SQL en la [[API Gateway]].</p>', devops);
-
-  return { nodes, rootIds, idCounter: 200 };
+  return { nodes, rootIds, idCounter: 200, defaultLayout: 'dag' };
 }
 
 /* =========================================================================
-   2. PLANTILLA: LANZAMIENTO DE STARTUP Y PRODUCTO 🚀
+   2. PLANTILLA: LANZAMIENTO DE STARTUP Y PRODUCTO 🚀 (Layout: Concéntrico)
    ========================================================================= */
 export function getStartupProductTemplate(): ExportData {
   resetIdCounter(200);
-  const nodes: Record<string, NodeData> = {};
-  const rootIds: string[] = [];
+  const { nodes, rootIds, addRoot, addChild } = createTemplateBuilder();
 
-  const addNode = (title: string, content: string, parentId: string | null = null): string => {
-    const id = newId();
-    nodes[id] = { id, title, parentId, children: [], content };
-    if (parentId && nodes[parentId]) {
-      nodes[parentId].children.push(id);
-    } else {
-      rootIds.push(id);
-    }
-    return id;
-  };
+  const vision = addRoot('Visión y Ecosistema de Producto',
+    '<p>Documentación estratégica del producto y propuesta de valor.</p>' +
+    '<p>Consulte las [[Métricas Clave (OKRs)]] y la [[Estrategia de Lanzamiento]].</p>', '🎯', '#065f46');
 
-  const vision = addNode('Visión y Ecosistema de Producto', 
-    '<p>Documentación estratégica del producto y propuesta de valor.</p>'+
-    '<p>Consulte las [[Métricas Clave (OKRs)]] y la [[Estrategia de Lanzamiento]].</p>');
+  const mkt = addChild(vision, 'Investigación de Mercado',
+    '<p>Análisis de audiencia y competidores clave.</p>', '📊');
 
-  const mkt = addNode('Investigación de Mercado', 
-    '<p>Análisis de audiencia y competidores clave.</p>', vision);
+  addChild(mkt, 'Buyer Persona',
+    '<p>Profesionales que necesitan organizar ideas interconectadas de forma ágil.</p>', '👤');
 
-  addNode('Buyer Persona', 
-    '<p>Profesionales que necesitan organizar ideas interconectadas de forma ágil.</p>', mkt);
+  addChild(mkt, 'Análisis Competitivo',
+    '<p>Comparativa de características respecto a Notion, Obsidian y Craft.</p>', '🥊');
 
-  addNode('Análisis Competitivo', 
-    '<p>Comparativa de características respecto a Notion, Obsidian y Craft.</p>', mkt);
+  const roadmap = addChild(vision, 'Estrategia de Producto (Roadmap)',
+    '<p>Plan de iteración y características del MVP.</p>', '🗺️');
 
-  const roadmap = addNode('Estrategia de Producto (Roadmap)', 
-    '<p>Plan de iteración y características del MVP.</p>', vision);
+  addChild(roadmap, 'Métricas Clave (OKRs)',
+    '<p>Objetivo Q3: Alcanzar 5,000 usuarios activos semanales (WAU) con retención > 30%.</p>', '📈');
 
-  addNode('Métricas Clave (OKRs)', 
-    '<p>Objetivo Q3: Alcanzar 5,000 usuarios activos semanales (WAU) con retención > 30%.</p>', roadmap);
+  addChild(roadmap, 'Lanzamiento MVP',
+    '<p>Release inicial enfocado en edición enriquecida y [[Grafo 3D Interactivo]].</p>', '🚀');
 
-  addNode('Lanzamiento MVP', 
-    '<p>Release inicial enfocado en edición enriquecida y [[Grafo 3D Interactivo]].</p>', roadmap);
+  const mktStrategy = addChild(vision, 'Estrategia de Lanzamiento',
+    '<p>Plan de adquisición multicanal.</p>', '📣');
 
-  const mktStrategy = addNode('Estrategia de Lanzamiento', 
-    '<p>Plan de adquisición multicanal.</p>');
+  addChild(mktStrategy, 'Product Hunt Launch',
+    '<p>Preparación de assets, video demo y soporte de la comunidad para el día del lanzamiento.</p>', '😸');
 
-  addNode('Product Hunt Launch', 
-    '<p>Preparación de assets, video demo y soporte de la comunidad para el día del lanzamiento.</p>', mktStrategy);
+  addChild(mktStrategy, 'SEO & ASO',
+    '<p>Optimización de palabras clave para adquisición orgánica en buscadores.</p>', '🔍');
 
-  addNode('SEO & ASO', 
-    '<p>Optimización de palabras clave para adquisición orgánica en buscadores.</p>', mktStrategy);
+  const ops = addChild(vision, 'Operaciones & Legales',
+    '<p>Aspectos legales, finanzas y soporte al cliente.</p>', '⚖️');
 
-  const ops = addNode('Operaciones & Legales', 
-    '<p>Aspectos legales, finanzas y soporte al cliente.</p>');
+  addChild(ops, 'Cumplimiento GDPR & Privacidad',
+    '<p>Políticas de privacidad y cifrado de datos de usuario.</p>', '🔒');
 
-  addNode('Cumplimiento GDPR & Privacidad', 
-    '<p>Políticas de privacidad y cifrado de datos de usuario.</p>', ops);
+  addChild(vision, 'Grafo 3D Interactivo',
+    '<p>Diferenciador principal del producto para visualizar conexiones de conocimiento.</p>', '🧠');
 
-  addNode('Grafo 3D Interactivo', 
-    '<p>Diferenciador principal del producto para visualizar conexiones de conocimiento.</p>', vision);
-
-  return { nodes, rootIds, idCounter: 300 };
+  return { nodes, rootIds, idCounter: 300, defaultLayout: 'radial' };
 }
 
 /* =========================================================================
-   3. PLANTILLA: CEREBRO DIGITAL / ZETTELKASTEN (PKM) 🧠
+   3. PLANTILLA: CEREBRO DIGITAL / ZETTELKASTEN 🧠 (Layout: Orgánico)
    ========================================================================= */
 export function getZettelkastenTemplate(): ExportData {
   resetIdCounter(300);
-  const nodes: Record<string, NodeData> = {};
-  const rootIds: string[] = [];
+  const { nodes, rootIds, addRoot, addChild } = createTemplateBuilder();
 
-  const addNode = (title: string, content: string, parentId: string | null = null): string => {
-    const id = newId();
-    nodes[id] = { id, title, parentId, children: [], content };
-    if (parentId && nodes[parentId]) {
-      nodes[parentId].children.push(id);
-    } else {
-      rootIds.push(id);
-    }
-    return id;
-  };
+  const pkm = addRoot('Cerebro Digital (Zettelkasten)',
+    '<p>Índice principal de notas interconectadas y aprendizaje personal.</p>' +
+    '<p>Revisar [[Notas Atómicas]] y [[Modelos Mentales]].</p>', '🧠', '#7c3aed');
 
-  const pkm = addNode('Cerebro Digital (Zettelkasten)', 
-    '<p>Índice principal de notas interconectadas y aprendizaje personal.</p>'+
-    '<p>Revisar [[Notas Atómicas]] y [[Modelos Mentales]].</p>');
+  const areas = addChild(pkm, 'Áreas de Conocimiento',
+    '<p>Especialidades y materias en estudio constante.</p>', '📚');
 
-  const areas = addNode('Áreas de Conocimiento', 
-    '<p>Especialidades y materias en estudio constante.</p>', pkm);
+  const cs = addChild(areas, 'Ciencias de la Computación',
+    '<p>Fundamentos de algoritmos, redes y estructuras de datos.</p>', '💻');
 
-  const cs = addNode('Ciencias de la Computación', 
-    '<p>Fundamentos de algoritmos, redes y estructuras de datos.</p>', areas);
+  addChild(cs, 'Principio DRY (Don\'t Repeat Yourself)',
+    '<p>Filosofía de desarrollo orientada a reducir la duplicación de código. Ver [[Patrones de Diseño]].</p>', '🧩');
 
-  addNode('Principio DRY (Don\'t Repeat Yourself)', 
-    '<p>Filosofía de desarrollo orientada a reducir la duplicación de código. Ver [[Patrones de Diseño]].</p>', cs);
+  addChild(cs, 'Patrones de Diseño',
+    '<p>Soluciones reutilizables a problemas comunes en software (Singleton, Observer, Factory).</p>', '🏗️');
 
-  addNode('Patrones de Diseño', 
-    '<p>Soluciones reutilizables a problemas comunes en software (Singleton, Observer, Factory).</p>', cs);
+  const lecturas = addChild(pkm, 'Notas de Libros y Cursos',
+    '<p>Fichas de lectura sintetizadas en español.</p>', '📖');
 
-  const lecturas = addNode('Notas de Libros y Cursos', 
-    '<p>Fichas de lectura sintetizadas en español.</p>', pkm);
+  addChild(lecturas, 'Resumen: Hábitos Atómicos',
+    '<p>Los cambios pequeños producen resultados extraordinarios a lo largo del tiempo. Se conecta con [[Modelos Mentales]].</p>', '🌱');
 
-  addNode('Resumen: Hábitos Atómicos', 
-    '<p>Los cambios pequeños producen resultados extraordinarios a lo largo del tiempo. Se conecta con [[Modelos Mentales]].</p>', lecturas);
+  const mentals = addChild(pkm, 'Modelos Mentales',
+    '<p>Marcos de pensamiento para la toma de decisiones efectivas.</p>', '🔮');
 
-  const mentals = addNode('Modelos Mentales', 
-    '<p>Marcos de pensamiento para la toma de decisiones efectivas.</p>');
+  addChild(mentals, 'Pensamiento de Primeros Principios',
+    '<p>Desglosar un problema en sus verdades fundamentales más básicas y construir la solución desde allí.</p>', '⚡');
 
-  addNode('Pensamiento de Primeros Principios', 
-    '<p>Desglosar un problema en sus verdades fundamentales más básicas y construir la solución desde allí.</p>', mentals);
+  addChild(mentals, 'Efecto Compuesto',
+    '<p>El principio de que pequeñas acciones acumuladas generan impacto exponencial a largo plazo.</p>', '📈');
 
-  addNode('Efecto Compuesto', 
-    '<p>El principio de que pequeñas acciones acumuladas generan impacto exponencial a largo plazo.</p>', mentals);
+  return { nodes, rootIds, idCounter: 400, defaultLayout: 'force' };
+}
 
-  return { nodes, rootIds, idCounter: 400 };
+/* =========================================================================
+   4. PLANTILLA: GENÉTICA Y BIOLOGÍA MOLECULAR 🧬 (Layout: Hélice 3D)
+   ========================================================================= */
+export function getGeneticsTemplate(): ExportData {
+  resetIdCounter(400);
+  const { nodes, rootIds, addRoot, addChild } = createTemplateBuilder();
+
+  const dna = addRoot('Genoma & Biología Molecular',
+    '<p>Estructura y mecanismos de la genética moderna.</p>' +
+    '<p>Ver [[Secuenciación ADN]] y edición genética [[CRISPR-Cas9]].</p>', '🧬', '#0284c7');
+
+  const bases = addChild(dna, 'Bases Nitrogenadas',
+    '<p>Apareamiento de bases complementarias: Adenina-Timina, Citocina-Guanina.</p>', '🔬');
+
+  addChild(bases, 'Transcripción ARN',
+    '<p>Proceso de síntesis de ARN mensajero a partir del molde de ADN.</p>', '🧪');
+
+  addChild(bases, 'Traducción Proteica',
+    '<p>Los ribosomas leen el ARNm y sintetizan cadenas de aminoácidos.</p>', '⚙️');
+
+  const crispr = addChild(dna, 'CRISPR-Cas9',
+    '<p>Herramienta revolucionaria de edición genética dirigida por ARN guía.</p>', '✂️');
+
+  addChild(crispr, 'Terapia Génica',
+    '<p>Corrección de mutaciones patogénicas directamente en el genoma humano.</p>', '💉');
+
+  addChild(dna, 'Secuenciación ADN',
+    '<p>Tecnologías NGS (Next Generation Sequencing) para la lectura genómica masiva.</p>', '💻');
+
+  return { nodes, rootIds, idCounter: 500, defaultLayout: 'spiral' };
+}
+
+/* =========================================================================
+   5. PLANTILLA: GAME DESIGN DOCUMENT (GDD) 🎮 (Layout: Concéntrico)
+   ========================================================================= */
+export function getGameDevTemplate(): ExportData {
+  resetIdCounter(500);
+  const { nodes, rootIds, addRoot, addChild } = createTemplateBuilder();
+
+  const gdd = addRoot('Game Design Document (GDD)',
+    '<p>Documento de diseño maestro para el videojuego "CyberQuest".</p>' +
+    '<p>Consulte [[Lore & Universo]] y las [[Mecánicas de Juego]].</p>', '🎮', '#d97706');
+
+  const mechs = addChild(gdd, 'Mecánicas de Juego',
+    '<p>Sistemas interactivos y bucle principal de jugabilidad.</p>', '🕹️');
+
+  addChild(mechs, 'Sistema de Combate',
+    '<p>Combate en tiempo real con combos, esquivas y habilidades de hacker.</p>', '⚔️');
+
+  addChild(mechs, 'Árbol de Habilidades',
+    '<p>Progreso del jugador en 3 ramas: Sigilo, Combate y Hacking.</p>', '🌳');
+
+  const lore = addChild(gdd, 'Lore & Universo',
+    '<p>Historia, facciones y narrativa del mundo cyberpunk.</p>', '📜');
+
+  addChild(lore, 'La Ciudad Neón',
+    '<p>Escenario principal: una metrópolis futurista dividida en 4 distritos.</p>', '🏙️');
+
+  const art = addChild(gdd, 'Arte & Audio',
+    '<p>Dirección artística, banda sonora Synthwave y efectos sonoros 3D.</p>', '🎨');
+
+  addChild(art, 'Banda Sonora Synthwave',
+    '<p>Música dinámica que cambia de intensidad durante los combates.</p>', '🎵');
+
+  return { nodes, rootIds, idCounter: 600, defaultLayout: 'radial' };
+}
+
+/* =========================================================================
+   6. PLANTILLA: CIBERSEGURIDAD Y PENTESTING ⚡ (Layout: Jerárquico)
+   ========================================================================= */
+export function getCyberSecTemplate(): ExportData {
+  resetIdCounter(600);
+  const { nodes, rootIds, addRoot, addChild } = createTemplateBuilder();
+
+  const pentest = addRoot('Plan de Pentesting & Seguridad',
+    '<p>Metodología de auditoría de ciberseguridad ofensiva y defensiva.</p>' +
+    '<p>Ver [[Reconocimiento & OSINT]] y la matriz [[Vulnerabilidades OWASP]].</p>', '⚡', '#dc2626');
+
+  const recon = addChild(pentest, 'Reconocimiento & OSINT',
+    '<p>Fase 1: Recolección pasiva y activa de información del objetivo.</p>', '🔍');
+
+  addChild(recon, 'Escaneo Nmap',
+    '<p>Detección de puertos abiertos, servicios y versiones de S.O.</p>', '📡');
+
+  addChild(recon, 'Enumeración Web',
+    '<p>Búsqueda de subdominios y rutas ocultas con Gobuster.</p>', '🌐');
+
+  const vulns = addChild(pentest, 'Vulnerabilidades OWASP',
+    '<p>Fase 2: Identificación y análisis de vulnerabilidades top en aplicaciones web.</p>', '🛡️');
+
+  addChild(vulns, 'SQL Injection (SQLi)',
+    '<p>Extracción no autorizada de datos mediante parámetros sin sanitizar.</p>', '💉');
+
+  addChild(vulns, 'Cross-Site Scripting (XSS)',
+    '<p>Inyección de scripts maliciosos en la sesión del cliente.</p>', '⚠️');
+
+  const hardening = addChild(pentest, 'Hardening & Remediación',
+    '<p>Fase 3: Aplicación de parches y fortalecimiento de infraestructura.</p>', '🔒');
+
+  addChild(hardening, 'Políticas de Firewall',
+    '<p>Configuración estricta de reglas IPTables y WAF (Web Application Firewall).</p>', '🧱');
+
+  return { nodes, rootIds, idCounter: 700, defaultLayout: 'dag' };
 }
 
 export const PRESET_TEMPLATES: TemplateInfo[] = [
@@ -205,6 +299,7 @@ export const PRESET_TEMPLATES: TemplateInfo[] = [
     name: 'Arquitectura de Software',
     description: 'Servicios, APIs, Base de Datos, DevOps y Decisiones ADR.',
     icon: '💻',
+    defaultLayout: 'dag',
     getData: getSoftwareArchTemplate
   },
   {
@@ -212,6 +307,7 @@ export const PRESET_TEMPLATES: TemplateInfo[] = [
     name: 'Lanzamiento de Startup',
     description: 'Visión, Roadmap de Producto, Marketing, OKRs y Legales.',
     icon: '🚀',
+    defaultLayout: 'radial',
     getData: getStartupProductTemplate
   },
   {
@@ -219,6 +315,31 @@ export const PRESET_TEMPLATES: TemplateInfo[] = [
     name: 'Cerebro Digital (Zettelkasten)',
     description: 'Gestión de conocimiento personal, notas atómicas y modelos mentales.',
     icon: '🧠',
+    defaultLayout: 'force',
     getData: getZettelkastenTemplate
+  },
+  {
+    id: 'genetics-dna',
+    name: 'Genética & Biología Molecular',
+    description: 'Secuenciación de ADN, CRISPR-Cas9 y proteómica helicoidal.',
+    icon: '🧬',
+    defaultLayout: 'spiral',
+    getData: getGeneticsTemplate
+  },
+  {
+    id: 'gdd-gamedev',
+    name: 'Game Design Document (GDD)',
+    description: 'Mecánicas de juego, Lore, Arte & Audio y Motor de Juego.',
+    icon: '🎮',
+    defaultLayout: 'radial',
+    getData: getGameDevTemplate
+  },
+  {
+    id: 'cybersecurity-pentest',
+    name: 'Ciberseguridad & Pentesting',
+    description: 'Auditoría de seguridad, OSINT, OWASP Top 10 y Hardening.',
+    icon: '⚡',
+    defaultLayout: 'dag',
+    getData: getCyberSecTemplate
   }
 ];

@@ -1,0 +1,3 @@
+/* Fuentes locales. font-display: swap pinta el texto al instante y cambia la fuente cuando llega. */
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource/fraunces/500-italic.css';

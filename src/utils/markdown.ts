@@ -1,10 +1,9 @@
 import type { NodeData } from '../types';
+import { htmlToText } from './sanitize';
 
+/** Texto plano seguro a partir del HTML de una nota (no ejecuta scripts). */
 export function stripHtml(html: string): string {
-  if (typeof document === 'undefined') return html.replace(/<[^>]*>/g, '');
-  const tmp = document.createElement('div');
-  tmp.innerHTML = html;
-  return tmp.textContent || tmp.innerText || '';
+  return htmlToText(html);
 }
 
 export function nodeToMarkdown(

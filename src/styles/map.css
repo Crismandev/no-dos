@@ -1,0 +1,22 @@
+/* ==========================================================================
+   Map 3D (3d-force-graph styles)
+   ========================================================================== */
+
+/* Remove focus outline from WebGL Canvas */
+.scene-container canvas {
+  outline: none;
+}
+
+/* Custom styling for the 3d-force-graph default tooltip */
+.scene-tooltip {
+  background: rgba(13, 19, 38, 0.9) !important;
+  color: #fff !important;
+  padding: 8px 12px !important;
+  border-radius: 8px !important;
+  font-family: var(--font-sans, "Inter", sans-serif) !important;
+  font-size: var(--text-sm, 14px) !important;
+  box-shadow: var(--shadow-lg) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  backdrop-filter: blur(8px) !important;
+  pointer-events: none;
+}
