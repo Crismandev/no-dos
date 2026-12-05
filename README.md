@@ -1,59 +1,28 @@
-# Nodos
+# Nodos — Base de Conocimiento con Wikilinks y Mapas Mentales 3D
 
-Notas enlazadas con `[[wikilinks]]` y un mapa mental 3D. El documento vive en `localStorage` de este navegador: no hay cuenta ni servidor.
+> Proyecto de **Pixelia Web** · Desarrollo de Productos Web Interactivos y Software a Medida ([pixeliaweb.netlify.app](https://pixeliaweb.netlify.app/#inicio))
 
-## Stack
+**Problema:** Equipos técnicos, consultoras y profesionales que gestionan documentación extensa pierden el contexto entre archivos sueltos y necesitan visualizar conexiones entre procesos e ideas sin depender de plataformas pesadas ni costos mensuales de servidor.
 
-- [Astro 7](https://astro.build/) y [React 19](https://react.dev/) (isla `client:only`)
-- [Zustand 5](https://github.com/pmndrs/zustand) e [Immer](https://immerjs.github.io/immer/)
-- [Three.js](https://threejs.org/) y [3d-force-graph](https://github.com/vasturiano/3d-force-graph), cargados solo al abrir el mapa
-- TypeScript
+**Solución:** Plataforma web moderna de documentación enlazada con `[[wikilinks]]` bidireccionales, árbol jerárquico de nodos, paleta de comandos (`Ctrl+K`), plantillas, importación/exportación en JSON o Markdown y un mapa mental 3D interactivo en WebGL con cinco distribuciones (orgánico, concéntrico, jerárquico, hélice y pirámide) y carga diferida de Three.js.
 
-## Requisitos
+**Tecnologías:** TypeScript, Astro 7, React 19, Three.js / WebGL (`3d-force-graph`), Zustand 5 + Immer, GitHub Actions CI.
 
-- Node.js 22.12 o superior
-- npm 9 o superior
+**Resultado / Valor:** Aplicación web de alto rendimiento 100 % estática en edge (cero costos de servidor), validada con CI automático y lista para adaptarse como wiki interactiva o producto SaaS a medida.
 
-## Uso
+**Despliegue:**
+- **Demo en vivo:** por definir
+- **Despliegue en un comando:** `npm run build && npx netlify deploy --prod --dir=dist` (o `npx vercel --prod`)
+
+**¿Quieres adaptar esta plataforma o desarrollar una herramienta web a medida?** Contáctame en [pixeliaweb.netlify.app](https://pixeliaweb.netlify.app) · [crisman.dev@gmail.com](mailto:crisman.dev@gmail.com)
+
+---
+
+## Uso local
 
 ```bash
-git clone https://github.com/Crismandev/no-dos.git
-cd no-dos
 npm install
-npm run dev
+npm run dev        # http://localhost:4321
+npm run typecheck  # Validación TypeScript + Astro
+npm run build      # Build estático en dist/
 ```
-
-Abre `http://localhost:4321`.
-
-| Comando | Qué hace |
-| --- | --- |
-| `npm run dev` | Servidor de desarrollo |
-| `npm run build` | Build estático en `dist/` |
-| `npm run preview` | Sirve el build |
-| `npm run typecheck` | `astro sync` y `tsc --noEmit` |
-
-## Qué incluye
-
-- Árbol de nodos, editor y paleta de comandos (`Ctrl K`)
-- Enlaces `[[Título]]` bidireccionales y plantillas
-- Exportar e importar JSON o Markdown
-- Mapa 3D con cinco distribuciones: orgánico, concéntrico, jerárquico, hélice y pirámide
-- Tema claro / oscuro
-
-El grafo (Three.js) no entra en el bundle inicial. Tras el primer pintado se descarga en segundo plano, así que abrir el mapa no bloquea el editor.
-
-## Estructura
-
-```text
-src/
-├── components/   editor, árbol, mapa 3D, diálogos
-├── islands/      App
-├── pages/        index
-├── store/        documento (persistido) e interfaz
-├── styles/
-└── utils/
-```
-
-## Licencia
-
-MIT. Ver [LICENSE](LICENSE).
